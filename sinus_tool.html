@@ -1,0 +1,142 @@
+<div style="font-family: sans-serif; width: 480px; margin: 0 auto;">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  .twocol {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 16px;
+    margin-top: 12px;
+  }
+  .col-formula { grid-column: span 1; font-weight: bold; margin-bottom: 4px; }
+  .col-formula label { display: flex; align-items: center; gap: 6px; }
+  .controls-col {
+    display: grid;
+    grid-template-columns: 30px 50px 1fr;
+    gap: 6px 8px;
+    align-items: center;
+  }
+  .controls-col label { text-align: left; }
+  .controls-col .value { text-align: right; font-variant-numeric: tabular-nums; }
+  .controls-col input[type=range] { width: 100%; }
+  .bottombar {
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .bottombar .sumcheck { margin-left: 32px; font-weight: bold; }
+  .ulabel { font-size: 0.9em; margin-left: 8px; }
+ .chart-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tlabel {
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+</style>
+<div class="ulabel">u</div>
+<div class="chart-row">
+  <canvas id="grafiek" style="width:440px !important; height:260px !important;"></canvas>
+  <div class="tlabel">t (ms)</div>
+</div>
+<div class="twocol">
+  <div class="col-formula"><label><input type="checkbox" id="chk1" checked> <span id="formule1"></span></label></div>
+  <div class="col-formula"><label><input type="checkbox" id="chk2"> <span id="formule2"></span></label></div>
+  <div class="controls-col">
+    <label>b<sub>1</sub>:</label><span class="value" id="b1_val">0.5</span><input type="range" id="b1" min="0" max="1" step="0.01" value="0.5">
+    <label>c<sub>1</sub>:</label><span class="value" id="c1_val">2</span><input type="range" id="c1" min="0.5" max="10" step="0.1" value="2">
+  </div>
+  <div class="controls-col">
+    <label>b<sub>2</sub>:</label><span class="value" id="b2_val">0.5</span><input type="range" id="b2" min="0" max="1" step="0.01" value="0.5">
+    <label>c<sub>2</sub>:</label><span class="value" id="c2_val">3</span><input type="range" id="c2" min="0.5" max="10" step="0.1" value="3">
+  </div>
+</div>
+<div class="bottombar">
+  <button onclick="start()">Start</button>
+  <button onclick="stop()">Stop</button>
+  <label class="sumcheck"><input type="checkbox" id="chkSum"> <span id="formuleSom"></span></label>
+</div>
+<script>
+let audioCtx, osc1, osc2, gain1, gain2;
+let chart;
+const T_MAX = 2 * Math.PI;
+function gen(b, c) {
+  let d = [];
+  for (let t = 0; t < T_MAX; t += 0.05) {
+    d.push({x: t, y: b * Math.sin(c * t)});
+  }
+  return d;
+}
+function genSum(b1, c1, b2, c2) {
+  let d = [];
+  for (let t = 0; t < T_MAX; t += 0.05) {
+    d.push({x: t, y: b1 * Math.sin(c1 * t) + b2 * Math.sin(c2 * t)});
+  }
+  return d;
+}
+function createChart() {
+  chart = new Chart(document.getElementById('grafiek'), {
+    type: 'line',
+    data: { datasets: [
+      {data: [], borderColor: 'blue',   borderWidth: 1, pointRadius: 0},
+      {data: [], borderColor: 'red',    borderWidth: 1, pointRadius: 0},
+      {data: [], borderColor: 'green',  borderWidth: 2, pointRadius: 0}
+    ]},
+    options: {
+      animation: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { type: 'linear', min: 0, max: T_MAX, position: 'center' },
+        y: { min: -2, max: 2 }
+      }
+    }
+  });
+}
+function update() {
+  let b1 = +document.getElementById('b1').value;
+  let c1 = +document.getElementById('c1').value;
+  let b2 = +document.getElementById('b2').value;
+  let c2 = +document.getElementById('c2').value;
+  document.getElementById('b1_val').textContent = b1.toFixed(2);
+  document.getElementById('c1_val').textContent = c1.toFixed(1);
+  document.getElementById('b2_val').textContent = b2.toFixed(2);
+  document.getElementById('c2_val').textContent = c2.toFixed(1);
+  document.getElementById('formule1').innerHTML = `u<sub>1</sub> = ${b1.toFixed(2)} sin(${c1.toFixed(1)}t)`;
+  document.getElementById('formule2').innerHTML = `u<sub>2</sub> = ${b2.toFixed(2)} sin(${c2.toFixed(1)}t)`;
+  document.getElementById('formuleSom').innerHTML = `u = u<sub>1</sub> + u<sub>2</sub>`;
+  let chk1 = document.getElementById('chk1').checked;
+  let chk2 = document.getElementById('chk2').checked;
+  let chkSum = document.getElementById('chkSum').checked;
+  chart.data.datasets[0].data = chk1   ? gen(b1, c1)            : [];
+  chart.data.datasets[1].data = chk2   ? gen(b2, c2)            : [];
+  chart.data.datasets[2].data = chkSum ? genSum(b1, c1, b2, c2) : [];
+  chart.update();
+  if (osc1) {
+    gain1.gain.value = chk1 ? b1 : 0;
+    gain2.gain.value = chk2 ? b2 : 0;
+    osc1.frequency.value = c1 * 1000 / (2 * Math.PI);
+    osc2.frequency.value = c2 * 1000 / (2 * Math.PI);
+  }
+}
+function start() {
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  osc1 = audioCtx.createOscillator();
+  osc2 = audioCtx.createOscillator();
+  gain1 = audioCtx.createGain();
+  gain2 = audioCtx.createGain();
+  osc1.type = 'sine'; osc2.type = 'sine';
+  osc1.connect(gain1); gain1.connect(audioCtx.destination);
+  osc2.connect(gain2); gain2.connect(audioCtx.destination);
+  update();
+  osc1.start(); osc2.start();
+}
+function stop() {
+  if (osc1) { osc1.stop(); osc2.stop(); osc1 = null; }
+}
+document.querySelectorAll('input').forEach(e => e.addEventListener('input', update));
+createChart();
+update();
+</script>
+</div>

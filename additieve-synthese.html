@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Additieve synthese — boventonen mengen</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:Georgia,'Times New Roman',serif;margin:0;padding:1rem;background:#faf8f3;color:#222}
+.tool{max-width:600px;margin:0 auto}
+h1{font-size:1.2rem;margin:0 0 .6rem}
+
+#grafiek_vak{position:relative;width:100%;height:240px;margin:0 0 .8em;padding:3px;border:1px solid #888;background:#fff;overflow:hidden}
+#art_rooster,#art_grafiek{position:absolute;top:0;left:0}
+
+.presets{display:flex;flex-wrap:wrap;gap:.5em;margin-bottom:.7em}
+.presets button{padding:.4em .9em;font:inherit;font-size:.9em;cursor:pointer;border:1px solid #888;background:#fff;color:#444;border-radius:2px;font-weight:700}
+.presets button:hover{background:#f0f0f0}
+
+.alleschuiven{display:flex;gap:.25em;margin-bottom:.8em}
+.schuifhouder{flex:0 0 auto;width:46px;background:#eee;border:1px solid #ddd;padding:.3em 0;display:flex;flex-direction:column;align-items:center}
+.schuifhouder:first-child{background:#dea}
+.schuiftitel{font-weight:700;font-size:.85em;margin-bottom:.3em}
+.schuifbalk{position:relative;width:7px;height:160px;background:#000;border:1px solid #fff;margin:.2em 0;cursor:pointer;touch-action:none}
+.schuifknop{position:absolute;top:75px;left:-7px;width:19px;height:3px;border-width:5px 1px;border-color:#88a;border-style:solid;background:#fff;box-shadow:2px 2px 2px #888;cursor:grab;touch-action:none}
+.schuifknop:active{cursor:grabbing}
+.waarde{width:38px;margin:.4em 0 .1em;padding:.15em .25em;background:#fff;box-shadow:inset 1px 1px 2px #aaa;font-size:.78em;font-family:'Courier New',monospace;text-align:center}
+
+.regelaars{display:flex;flex-wrap:wrap;gap:1.5em;align-items:center;margin-top:.5em;padding:.6em .9em;background:#fff;border:1px solid #c9bfa6;border-radius:2px}
+.regelaars label{font-weight:700;font-size:.9em;white-space:nowrap}
+.regelaars .groep{display:flex;align-items:center;gap:.5em;flex:1 1 240px;min-width:0}
+.regelaars input[type=range]{flex:1;min-width:60px;accent-color:#4a3a8a}
+.regelaars .waarde-getal{font-family:'Courier New',monospace;background:#ebe0cc;padding:.15em .5em;border:1px solid #c9bfa6;font-weight:700;font-size:.85em;min-width:5em;text-align:center;box-shadow:none;white-space:nowrap;flex:0 0 auto}
+
+.knoppen{display:flex;flex-wrap:wrap;gap:.5em;margin-top:.7em}
+.knop{padding:.4em .9em;font:inherit;font-size:.9em;cursor:pointer;border:1px solid #4a3a8a;background:#fff;color:#4a3a8a;border-radius:2px;font-weight:700}
+.knop:hover{background:#ece8f5}
+.knop.aan{background:#4a3a8a;color:#fff}
+.knop.aan:hover{background:#3a2c70}
+
+.credits{margin-top:1em;font-size:.75em;color:#888;font-style:italic}
+.credits a{color:#888}
+</style>
+</head>
+<body>
+<div class="tool">
+<h1>Additieve synthese: mix je eigen golf uit boventonen</h1>
+
+<div id="grafiek_vak">
+<canvas id="art_rooster" width="615" height="240">Je hebt een verouderde browser of JavaScript is uitgeschakeld.</canvas>
+<canvas id="art_grafiek" width="615" height="240"></canvas>
+</div>
+
+<div class="presets">
+<button type="button" onclick="set_harmonischen('blok');">Blokgolf</button>
+<button type="button" onclick="set_harmonischen('reset');">Reset</button>
+</div>
+
+<div class="alleschuiven" id="alleschuiven">
+<div class="schuifhouder" id="sh0">
+  <div class="schuiftitel">A</div>
+  <div class="schuifbalk"><div id="sknop0" class="schuifknop" style="top:75px"></div></div>
+  <div class="waarde" id="sw0">0.500</div>
+</div>
+</div>
+
+<div class="regelaars">
+<div class="groep">
+<label for="fr">Grondfrequentie:</label>
+<input type="range" id="fr" min="80" max="800" value="220" step="1">
+<span class="waarde-getal" id="frDp">220 Hz</span>
+</div>
+<div class="groep">
+<label for="vol">Volume:</label>
+<input type="range" id="vol" min="0" max="100" value="50" step="1">
+<span class="waarde-getal" id="volDp">50</span>
+</div>
+</div>
+
+<div class="knoppen">
+<button type="button" class="knop" id="ab">🔇 Geluid uit</button>
+</div>
+
+</div>
+
+<script>
+
+(function buildHarmonischen(){
+  var c=document.getElementById('alleschuiven');
+  for(var k=1;k<=11;k++){
+    var div=document.createElement('div');
+    div.className='schuifhouder';
+    div.id='sh'+k;
+    div.innerHTML='<div class="schuiftitel">H'+k+'</div>'
+      +'<div class="schuifbalk"><div id="sknop'+k+'" class="schuifknop" style="top:160px"></div></div>'
+      +'<div class="waarde" id="sw'+k+'">0.000</div>';
+    c.appendChild(div);
+  }
+})();
+
+var harm_arr = [0.5, 1,0,0,0,0,0,0,0,0,0,0];
+var hal = harm_arr.length;
+var isdrag=false, dobj=null, gobj=null;
+
+var canvasr=document.getElementById('art_rooster');
+var canvasg=document.getElementById('art_grafiek');
+var cnr=canvasr.getContext('2d');
+var cng=canvasg.getContext('2d');
+
+var ml=45, mr=10, mt=10, mb=20;
+var xras, yras;
+// x-as in radialen: 0 tot 4π (twee perioden), labels elke π/2
+var minx=0, maxx=4*Math.PI, stepx=Math.PI/2;
+var miny=-1.2, maxy=1.2, stepy=0.2;
+var dxras=35, dyras=20;
+
+// Labels voor x-as: π/2-veelvouden mooi formatteren
+function piLabel(k){
+  // k = aantal halve pi's: 0,1,2,3,4,5,6,7,8 → 0, π/2, π, 3π/2, 2π, 5π/2, 3π, 7π/2, 4π
+  if(k===0)return '0';
+  if(k===1)return 'π/2';
+  if(k===2)return 'π';
+  if(k%2===0){var hal=k/2; return hal+'π';}
+  return k+'π/2';
+}
+
+function init_grafiek(){
+  // canvas-breedte volgt de container (slider-veld); xras schaalt mee
+  var v=document.getElementById('grafiek_vak');
+  var beschikbaar = v.clientWidth - 6; // 3px padding aan beide kanten
+  yras = dyras*(maxy-miny)/stepy;
+  xras = beschikbaar - ml - mr;
+  // dxras herberekenen zodat er een mooi aantal stappen op past
+  var aantalStappen = (maxx-minx)/stepx; // = 8
+  dxras = xras/aantalStappen;
+  var xveld=xras+ml+mr, yveld=yras+mt+mb;
+  canvasr.width=xveld; canvasr.height=yveld;
+  canvasg.width=xveld; canvasg.height=yveld;
+  v.style.height = yveld+'px';
+}
+
+function grafiek_raster(){
+  cnr.clearRect(0,0,canvasr.width,canvasr.height);
+  cnr.strokeStyle='#888'; cnr.lineWidth=1;
+  cnr.font='10px Georgia,serif'; cnr.textBaseline='middle';
+  cnr.textAlign='right';
+  var lw=maxy;
+  for(var yi=0;yi<=yras;yi+=dyras){
+    cnr.beginPath(); cnr.moveTo(ml-5,yi+mt); cnr.lineTo(xras+ml,yi+mt); cnr.stroke();
+    var lab=(Math.abs(lw)<0.001)?'0':lw.toFixed(1);
+    cnr.fillText(lab,ml-8,mt+yi);
+    lw-=stepy;
+  }
+  cnr.textAlign='center';
+  // x-as: labels in π/2-eenheden. k telt aantal π/2-stappen vanaf 0.
+  var k=0;
+  for(var xi=0;xi<=xras;xi+=dxras){
+    cnr.beginPath(); cnr.moveTo(xi+ml,mt); cnr.lineTo(xi+ml,yras+mt+5); cnr.stroke();
+    cnr.fillText(piLabel(k), ml+xi, mt+yras+12);
+    k++;
+  }
+  // grijs vlak na 1 periode (2π)
+  var gsx = xras/(maxx-minx)*(2*Math.PI-minx);
+  cnr.fillStyle='rgba(0,0,0,0.08)';
+  cnr.fillRect(gsx+ml, mt, xras-gsx, yras);
+}
+
+function grafiek_signaal(){
+  cng.clearRect(0,0,canvasg.width,canvasg.height);
+  cng.beginPath();
+  cng.strokeStyle='#1f4e79'; cng.lineWidth=2;
+  var ys = harm_arr[0]*yras/(maxy-miny);
+  var yo = yras/2;
+  var xs = (maxx-minx)/xras; // pixels naar radialen
+  for(var i=0;i<=xras;i++){
+    var yval=0, mulx=i*xs;
+    for(var ha=1;ha<hal;ha++){
+      yval += harm_arr[ha]*Math.sin(ha*mulx);
+    }
+    yval = yo - yval*ys;
+    if(i===0)cng.moveTo(i+ml,yval+mt);
+    else cng.lineTo(i+ml,yval+mt);
+  }
+  cng.stroke();
+}
+
+function set_schuifveld(){
+  for(var i=0;i<hal;i++){
+    var knop=document.getElementById('sknop'+i);
+    if(!knop)continue;
+    var balk=knop.parentNode;
+    var bh=balk.offsetHeight||200;
+    var pos = bh - harm_arr[i]*bh;
+    knop.style.top = (pos-7)+'px';
+    document.getElementById('sw'+i).innerHTML = harm_arr[i].toFixed(3);
+  }
+}
+
+function schuifknopin(e){
+  e.preventDefault();
+  var fobj=e.target;
+  if(!fobj.classList.contains('schuifknop'))return;
+  isdrag=true; dobj=fobj; gobj=dobj.parentNode.parentNode;
+  dobj.style.borderColor='#f00';
+  document.addEventListener('mousemove', schuifknopslepen, false);
+  document.addEventListener('mouseup', schuifknoplos, false);
+  document.addEventListener('touchmove', schuifknopslepen, {passive:false});
+  document.addEventListener('touchend', schuifknoplos, false);
+}
+function schuifknoplos(){
+  if(!isdrag)return;
+  isdrag=false;
+  if(dobj)dobj.style.borderColor='#88a';
+  document.removeEventListener('mousemove', schuifknopslepen, false);
+  document.removeEventListener('mouseup', schuifknoplos, false);
+  document.removeEventListener('touchmove', schuifknopslepen, false);
+  document.removeEventListener('touchend', schuifknoplos, false);
+}
+function schuifknopslepen(e){
+  if(!isdrag)return;
+  e.preventDefault();
+  var ysl;
+  if(e.touches&&e.touches.length)ysl=e.touches[0].pageY;
+  else ysl=e.pageY;
+  var balk=dobj.parentNode;
+  var balkRect=balk.getBoundingClientRect();
+  var pageY = balkRect.top + window.scrollY;
+  var yval = ysl - pageY;
+  var bh = balk.offsetHeight;
+  if(yval<0)yval=0;
+  if(yval>bh)yval=bh;
+  dobj.style.top=(yval-7)+'px';
+  var pros = (bh - yval)/bh;
+  pros = Math.round(pros*1000)/1000;
+  var i = parseInt(dobj.id.replace(/[^0-9]/g,''));
+  harm_arr[i]=pros;
+  document.getElementById('sw'+i).innerHTML=pros.toFixed(3);
+  grafiek_signaal();
+  updateSoundWave();
+}
+
+function set_harmonischen(sig){
+  if(sig==='blok'){
+    harm_arr=[0.5, 1, 0, 1/3, 0, 1/5, 0, 1/7, 0, 1/9, 0, 1/11];
+  }else if(sig==='reset'){
+    harm_arr=[0.5, 0,0,0,0,0,0,0,0,0,0,0];
+  }
+  hal=harm_arr.length;
+  set_schuifveld();
+  grafiek_signaal();
+  updateSoundWave();
+}
+
+var audioCtx=null, oscillator=null, volumeNode=null, audioAan=false;
+
+function startAudio(){
+  if(!audioCtx){
+    var AC = window.AudioContext||window.webkitAudioContext;
+    audioCtx = new AC();
+  }
+  if(audioCtx.state==='suspended')audioCtx.resume();
+  oscillator = audioCtx.createOscillator();
+  oscillator.frequency.value = parseFloat(document.getElementById('fr').value);
+  volumeNode = audioCtx.createGain();
+  volumeNode.gain.value = 0;
+  oscillator.connect(volumeNode);
+  volumeNode.connect(audioCtx.destination);
+  updateSoundWave();
+  oscillator.start(0);
+  var doelvol = parseFloat(document.getElementById('vol').value)/100 * 0.5;
+  volumeNode.gain.linearRampToValueAtTime(doelvol, audioCtx.currentTime+0.02);
+}
+
+function stopAudio(){
+  if(!audioCtx||!oscillator)return;
+  var nu=audioCtx.currentTime;
+  volumeNode.gain.cancelScheduledValues(nu);
+  volumeNode.gain.setValueAtTime(volumeNode.gain.value, nu);
+  volumeNode.gain.linearRampToValueAtTime(0, nu+0.03);
+  setTimeout(function(){
+    try{oscillator.stop(); oscillator.disconnect();}catch(e){}
+    try{volumeNode.disconnect();}catch(e){}
+    oscillator=null; volumeNode=null;
+  }, 50);
+}
+
+function updateSoundWave(){
+  if(!audioAan||!oscillator||!audioCtx)return;
+  var nHarm = 11+1;
+  var curveSin = new Float32Array(nHarm);
+  var curveCos = new Float32Array(nHarm);
+  for(var i=1;i<nHarm;i++){
+    curveCos[i] = 0;
+    curveSin[i] = harm_arr[i] * harm_arr[0];
+  }
+  var wave = audioCtx.createPeriodicWave(curveCos, curveSin);
+  oscillator.setPeriodicWave(wave);
+}
+
+function updateFrequentie(){
+  if(!oscillator||!audioCtx)return;
+  var f=parseFloat(document.getElementById('fr').value);
+  var nu=audioCtx.currentTime;
+  oscillator.frequency.cancelScheduledValues(nu);
+  oscillator.frequency.setValueAtTime(oscillator.frequency.value, nu);
+  oscillator.frequency.linearRampToValueAtTime(f, nu+0.02);
+}
+
+function updateVolume(){
+  if(!volumeNode||!audioCtx)return;
+  var nu=audioCtx.currentTime;
+  var doelvol = parseFloat(document.getElementById('vol').value)/100 * 0.5;
+  volumeNode.gain.cancelScheduledValues(nu);
+  volumeNode.gain.setValueAtTime(volumeNode.gain.value, nu);
+  volumeNode.gain.linearRampToValueAtTime(doelvol, nu+0.02);
+}
+
+function init(){
+  init_grafiek();
+  grafiek_raster();
+  set_schuifveld();
+  grafiek_signaal();
+  for(var i=0;i<=11;i++){
+    var o=document.getElementById('sknop'+i);
+    if(o){
+      o.addEventListener('mousedown', schuifknopin, false);
+      o.addEventListener('touchstart', schuifknopin, {passive:false});
+    }
+  }
+  var ab=document.getElementById('ab');
+  ab.addEventListener('click', function(){
+    audioAan=!audioAan;
+    if(audioAan){
+      ab.textContent='🔊 Geluid aan'; ab.classList.add('aan');
+      startAudio();
+    }else{
+      ab.textContent='🔇 Geluid uit'; ab.classList.remove('aan');
+      stopAudio();
+    }
+  });
+  var fr=document.getElementById('fr'), frDp=document.getElementById('frDp');
+  fr.addEventListener('input', function(){
+    frDp.textContent = fr.value+' Hz';
+    if(audioAan)updateFrequentie();
+  });
+  var vol=document.getElementById('vol'), volDp=document.getElementById('volDp');
+  vol.addEventListener('input', function(){
+    volDp.textContent = vol.value;
+    if(audioAan)updateVolume();
+  });
+  window.addEventListener('pagehide', function(){
+    if(audioAan){audioAan=false; ab.textContent='🔇 Geluid uit'; ab.classList.remove('aan'); stopAudio();}
+  });
+}
+
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded', init);
+else init();
+</script>
+</body>
+</html>

@@ -1,0 +1,159 @@
+<div style="font-family: sans-serif; width: 480px; margin: 0 auto;">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  .twocol2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 16px;
+    margin-top: 12px;
+  }
+  .col-formula2 { grid-column: span 1; font-weight: bold; margin-bottom: 4px; }
+  .col-formula2 label { display: flex; align-items: center; gap: 6px; }
+  .controls-col2 {
+    display: grid;
+    grid-template-columns: 30px 50px 1fr;
+    gap: 6px 8px;
+    align-items: center;
+  }
+  .controls-col2 label { text-align: left; }
+  .controls-col2 .value { text-align: right; font-variant-numeric: tabular-nums; }
+  .controls-col2 input[type=range] { width: 100%; }
+  .windowrow2 {
+    display: grid;
+    grid-template-columns: 70px 60px 1fr;
+    gap: 6px 8px;
+    align-items: center;
+    margin-top: 8px;
+  }
+  .windowrow2 .value { text-align: right; font-variant-numeric: tabular-nums; }
+  .windowrow2 input[type=range] { width: 100%; }
+  .bottombar2 {
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .bottombar2 .sumcheck { margin-left: 32px; font-weight: bold; }
+  .ulabel2 { font-size: 0.9em; margin-left: 8px; }
+  .chart-row2 {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .tlabel2 {
+    font-size: 0.9em;
+    white-space: nowrap;
+  }
+</style>
+<div class="ulabel2">u</div>
+<div class="chart-row2">
+  <canvas id="grafiek2" style="width:440px !important; height:260px !important;"></canvas>
+  <div class="tlabel2">t (ms)</div>
+</div>
+<div class="twocol2">
+  <div class="col-formula2"><label><input type="checkbox" id="chk1b" checked> <span id="formule1b"></span></label></div>
+  <div class="col-formula2"><label><input type="checkbox" id="chk2b"> <span id="formule2b"></span></label></div>
+  <div class="controls-col2">
+    <label>b<sub>1</sub>:</label><span class="value" id="b1b_val">0.5</span><input type="range" id="b1b" min="0" max="1" step="0.01" value="0.5">
+    <label>c<sub>1</sub>:</label><span class="value" id="c1b_val">2</span><input type="range" id="c1b" min="0.5" max="10" step="0.1" value="2">
+  </div>
+  <div class="controls-col2">
+    <label>b<sub>2</sub>:</label><span class="value" id="b2b_val">0.5</span><input type="range" id="b2b" min="0" max="1" step="0.01" value="0.5">
+    <label>c<sub>2</sub>:</label><span class="value" id="c2b_val">3</span><input type="range" id="c2b" min="0.5" max="10" step="0.01" value="3">
+  </div>
+</div>
+<div class="windowrow2">
+  <label>Domein:</label><span class="value" id="winb_val">2π</span><input type="range" id="winb" min="1" max="30" step="1" value="2">
+</div>
+<div class="bottombar2">
+  <button onclick="startB()">Start</button>
+  <button onclick="stopB()">Stop</button>
+  <label class="sumcheck"><input type="checkbox" id="chkSumB"> <span id="formuleSomB"></span></label>
+</div>
+<script>
+let audioCtxB, osc1B, osc2B, gain1B, gain2B;
+let chartB;
+function genB(b, c, tMax) {
+  let d = [];
+  let step = tMax / 600;
+  for (let t = 0; t <= tMax; t += step) {
+    d.push({x: t, y: b * Math.sin(c * t)});
+  }
+  return d;
+}
+function genSumB(b1, c1, b2, c2, tMax) {
+  let d = [];
+  let step = tMax / 600;
+  for (let t = 0; t <= tMax; t += step) {
+    d.push({x: t, y: b1 * Math.sin(c1 * t) + b2 * Math.sin(c2 * t)});
+  }
+  return d;
+}
+function createChartB() {
+  chartB = new Chart(document.getElementById('grafiek2'), {
+    type: 'line',
+    data: { datasets: [
+      {data: [], borderColor: 'blue',   borderWidth: 1, pointRadius: 0},
+      {data: [], borderColor: 'red',    borderWidth: 1, pointRadius: 0},
+      {data: [], borderColor: 'green',  borderWidth: 2, pointRadius: 0}
+    ]},
+    options: {
+      animation: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { type: 'linear', min: 0, max: 2 * Math.PI, position: 'center' },
+        y: { min: -2, max: 2 }
+      }
+    }
+  });
+}
+function updateB() {
+  let b1 = +document.getElementById('b1b').value;
+  let c1 = +document.getElementById('c1b').value;
+  let b2 = +document.getElementById('b2b').value;
+  let c2 = +document.getElementById('c2b').value;
+  let win = +document.getElementById('winb').value;
+  let tMax = win * Math.PI;
+  document.getElementById('b1b_val').textContent = b1.toFixed(2);
+  document.getElementById('c1b_val').textContent = c1.toFixed(1);
+  document.getElementById('b2b_val').textContent = b2.toFixed(2);
+  document.getElementById('c2b_val').textContent = c2.toFixed(2);
+  document.getElementById('winb_val').textContent = win + 'π';
+  document.getElementById('formule1b').innerHTML = `u<sub>1</sub> = ${b1.toFixed(2)} sin(${c1.toFixed(1)}t)`;
+  document.getElementById('formule2b').innerHTML = `u<sub>2</sub> = ${b2.toFixed(2)} sin(${c2.toFixed(2)}t)`;
+  document.getElementById('formuleSomB').innerHTML = `u = u<sub>1</sub> + u<sub>2</sub>`;
+  let chk1 = document.getElementById('chk1b').checked;
+  let chk2 = document.getElementById('chk2b').checked;
+  let chkSum = document.getElementById('chkSumB').checked;
+  chartB.options.scales.x.max = tMax;
+  chartB.data.datasets[0].data = chk1   ? genB(b1, c1, tMax)            : [];
+  chartB.data.datasets[1].data = chk2   ? genB(b2, c2, tMax)            : [];
+  chartB.data.datasets[2].data = chkSum ? genSumB(b1, c1, b2, c2, tMax) : [];
+  chartB.update();
+  if (osc1B) {
+    gain1B.gain.value = b1;
+    gain2B.gain.value = b2;
+    osc1B.frequency.value = c1 * 1000 / (2 * Math.PI);
+    osc2B.frequency.value = c2 * 1000 / (2 * Math.PI);
+  }
+}
+function startB() {
+  audioCtxB = new (window.AudioContext || window.webkitAudioContext)();
+  osc1B = audioCtxB.createOscillator();
+  osc2B = audioCtxB.createOscillator();
+  gain1B = audioCtxB.createGain();
+  gain2B = audioCtxB.createGain();
+  osc1B.type = 'sine'; osc2B.type = 'sine';
+  osc1B.connect(gain1B); gain1B.connect(audioCtxB.destination);
+  osc2B.connect(gain2B); gain2B.connect(audioCtxB.destination);
+  updateB();
+  osc1B.start(); osc2B.start();
+}
+function stopB() {
+  if (osc1B) { osc1B.stop(); osc2B.stop(); osc1B = null; }
+}
+document.querySelectorAll('#b1b, #c1b, #b2b, #c2b, #winb, #chk1b, #chk2b, #chkSumB').forEach(e => e.addEventListener('input', updateB));
+createChartB();
+updateB();
+</script>
+</div>

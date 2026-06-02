@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blokgolf — Fourier</title>
+<script>MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},svg:{fontCache:'global'}};</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js" async></script>
+<style>
+*{box-sizing:border-box}
+body{font-family:Georgia,'Times New Roman',serif;margin:0;padding:1rem;background:#faf8f3;color:#222}
+.tool{max-width:820px;margin:0 auto}
+h1{font-size:1.2rem;margin:0 0 .6rem}
+canvas{display:block;width:100%;height:auto;background:#fff;border:1px solid #c9bfa6}
+.controls{display:flex;align-items:center;gap:1rem;margin-top:.7rem;flex-wrap:wrap}
+.controls label{font-weight:700}
+.controls input[type=range]{flex:1;min-width:160px;accent-color:#b8410e}
+.n-display{font-family:'Courier New',monospace;background:#ebe0cc;padding:.2em .7em;border:1px solid #c9bfa6;font-weight:700;min-width:3em;text-align:center}
+.audio-knop{padding:.35em .8em;font:inherit;font-size:.9em;cursor:pointer;border:1px solid #b8410e;background:#fff;color:#b8410e;border-radius:2px;font-weight:700}
+.audio-knop:hover{background:#fbeee5}
+.audio-knop.aan{background:#b8410e;color:#fff}
+.audio-knop.aan:hover{background:#9a360a}
+.formule{margin-top:.6rem;padding:.5em .8em;background:#ebe0cc;border-left:3px solid #b8410e;font-size:.95em;min-height:2.2em}
+.legenda{font-size:.85em;color:#555;margin-top:.3rem}
+.legenda .l1{display:inline-block;width:24px;border-top:2px solid #b8410e;vertical-align:middle;margin:0 .3em 0 .8em}
+.legenda .l2{display:inline-block;width:24px;border-top:1.5px dashed #888;vertical-align:middle;margin:0 .3em 0 .8em}
+</style>
+</head>
+<body>
+<div class="tool">
+<h1>Blokgolf — partiële som met \(N\) termen</h1>
+<canvas id="cv" width="800" height="320"></canvas>
+<div class="controls">
+<label for="sl">Aantal termen \(N\):</label>
+<input type="range" id="sl" min="1" max="50" value="1" step="1">
+<span class="n-display" id="dp">1</span>
+<button type="button" class="audio-knop" id="ab">🔇 Geluid uit</button>
+</div>
+<div class="formule" id="fm"></div>
+<div class="legenda"><span class="l1"></span>partiële som <span class="l2"></span>echte blokgolf</div>
+</div>
+
+<script>
+(function(){
+var cv=document.getElementById('cv'),ctx=cv.getContext('2d'),sl=document.getElementById('sl'),dp=document.getElementById('dp'),fm=document.getElementById('fm'),ab=document.getElementById('ab');
+var xMin=-2*Math.PI,xMax=2*Math.PI,yMin=-1.5,yMax=1.5;
+
+function fn(x,N){var s=0;for(var k=1;k<=N;k++)s+=Math.sin((2*k-1)*x)/(2*k-1);return (4/Math.PI)*s;}
+function target(x){var xm=x-2*Math.PI*Math.floor((x+Math.PI)/(2*Math.PI));if(Math.abs(xm)<1e-9||Math.abs(Math.abs(xm)-Math.PI)<1e-9)return NaN;return xm>0?1:-1;}
+
+function teken(N){
+  var W=cv.width,H=cv.height,m={l:40,r:20,t:20,b:30};
+  var iW=W-m.l-m.r,iH=H-m.t-m.b;
+  function px(x){return m.l+(x-xMin)/(xMax-xMin)*iW;}
+  function py(y){return m.t+(yMax-y)/(yMax-yMin)*iH;}
+  ctx.clearRect(0,0,W,H);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='#e8dfc7';ctx.lineWidth=1;ctx.beginPath();
+  for(var x=Math.ceil(xMin/(Math.PI/2))*(Math.PI/2);x<=xMax;x+=Math.PI/2){ctx.moveTo(px(x),m.t);ctx.lineTo(px(x),m.t+iH);}
+  for(var y=Math.ceil(yMin*2)/2;y<=yMax;y+=0.5){ctx.moveTo(m.l,py(y));ctx.lineTo(m.l+iW,py(y));}
+  ctx.stroke();
+  ctx.strokeStyle='#222';ctx.lineWidth=1.4;ctx.beginPath();
+  ctx.moveTo(m.l,py(0));ctx.lineTo(m.l+iW,py(0));
+  ctx.moveTo(px(0),m.t);ctx.lineTo(px(0),m.t+iH);
+  ctx.stroke();
+  ctx.fillStyle='#444';ctx.font='12px Georgia,serif';ctx.textAlign='center';
+  var labs=[{x:-2*Math.PI,t:'−2π'},{x:-Math.PI,t:'−π'},{x:0,t:'0'},{x:Math.PI,t:'π'},{x:2*Math.PI,t:'2π'}];
+  labs.forEach(function(L){ctx.fillText(L.t,px(L.x),py(0)+16);});
+  ctx.textAlign='right';[-1,1].forEach(function(y){ctx.fillText(y.toString(),m.l-5,py(y)+4);});
+  // as-eenheid: rechts, net boven de t-as
+  ctx.textAlign='right';ctx.fillStyle='#666';ctx.font='italic 12px Georgia,serif';
+  ctx.fillText('t (ms)',m.l+iW-4,py(0)-5);
+  // doelfunctie
+  ctx.strokeStyle='#888';ctx.lineWidth=1.5;ctx.setLineDash([5,4]);ctx.beginPath();
+  var started=false;
+  for(var i=0;i<=1000;i++){var xx=xMin+(i/1000)*(xMax-xMin),yy=target(xx);if(isNaN(yy)){started=false;continue;}if(!started){ctx.moveTo(px(xx),py(yy));started=true;}else ctx.lineTo(px(xx),py(yy));}
+  ctx.stroke();ctx.setLineDash([]);
+  // hoofdcurve
+  ctx.strokeStyle='#b8410e';ctx.lineWidth=2.2;ctx.beginPath();
+  for(var j=0;j<=1500;j++){var xj=xMin+(j/1500)*(xMax-xMin),yj=fn(xj,N);if(j===0)ctx.moveTo(px(xj),py(yj));else ctx.lineTo(px(xj),py(yj));}
+  ctx.stroke();
+}
+
+function update(){
+  var N=parseInt(sl.value);dp.textContent=N;teken(N);
+  // formule met sigmanotatie + uitwerking eerste termen
+  var sigma='\\frac{4}{\\pi}\\sum_{k=1}^{'+N+'}\\frac{\\sin\\bigl((2k-1)t\\bigr)}{2k-1}';
+  var aantal=Math.min(N,4);
+  var termen=[];
+  for(var k=1;k<=aantal;k++){
+    var noemer=2*k-1;
+    if(k===1)termen.push('\\sin t');
+    else termen.push('\\tfrac{\\sin '+noemer+'t}{'+noemer+'}');
+  }
+  var uitwerking=termen.join(' + ');
+  if(N>aantal)uitwerking+=' + \\cdots';
+  var f='\\(\\displaystyle '+sigma+' = \\frac{4}{\\pi}\\!\\left('+uitwerking+'\\right)\\)';
+  fm.innerHTML=f;if(window.MathJax&&MathJax.typesetPromise)MathJax.typesetPromise([fm]).catch(function(){});
+  if(audioAan)updateAudio(N);
+}
+sl.addEventListener('input',update);
+
+// ---- AUDIO ----
+// blokgolf: term k draagt amplitude (4/π) · 1/(2k-1) bij op frequentie (2k-1)·1000/(2π) Hz
+// Strategie: bouw bij startAudio() alle MAX_N oscillatoren één keer, en regel
+// daarna alleen hun gains. Zo blijft het geluid continu bij sliderbeweging.
+var MAX_N=50;
+var audioCtx=null,oscs=[],gains=[],masterGain=null,audioAan=false;
+
+function startAudio(){
+  if(!audioCtx){audioCtx=new (window.AudioContext||window.webkitAudioContext)();}
+  if(audioCtx.state==='suspended')audioCtx.resume();
+  masterGain=audioCtx.createGain();masterGain.gain.value=0;
+  masterGain.connect(audioCtx.destination);
+  // bouw alle oscillatoren in één keer; inactieve krijgen gain 0
+  oscs=[];gains=[];
+  var coeff=4/Math.PI;
+  for(var k=1;k<=MAX_N;k++){
+    var harm=2*k-1;
+    var o=audioCtx.createOscillator();
+    o.type='sine';
+    o.frequency.value=harm*1000/(2*Math.PI);
+    var g=audioCtx.createGain();
+    g.gain.value=0; // start uit; zetGains() activeert wat nodig is
+    o.connect(g);g.connect(masterGain);
+    o.start();
+    oscs.push(o);gains.push(g);
+  }
+  zetGains(parseInt(sl.value),false);
+  // master fade-in
+  masterGain.gain.linearRampToValueAtTime(0.35,audioCtx.currentTime+0.02);
+}
+
+function zetGains(N,smooth){
+  if(!audioCtx||!gains.length)return;
+  var coeff=4/Math.PI,nu=audioCtx.currentTime,ramp=smooth?0.008:0;
+  for(var k=1;k<=MAX_N;k++){
+    var harm=2*k-1;
+    var doel=(k<=N)?(coeff/harm):0;
+    var g=gains[k-1].gain;
+    if(smooth){
+      g.cancelScheduledValues(nu);
+      g.setValueAtTime(g.value,nu);
+      g.linearRampToValueAtTime(doel,nu+ramp);
+    }else{
+      g.setValueAtTime(doel,nu);
+    }
+  }
+}
+
+function updateAudio(N){
+  zetGains(N,true);
+}
+
+function stopAudio(){
+  if(!audioCtx||!masterGain)return;
+  var nu=audioCtx.currentTime;
+  masterGain.gain.cancelScheduledValues(nu);
+  masterGain.gain.setValueAtTime(masterGain.gain.value,nu);
+  masterGain.gain.linearRampToValueAtTime(0,nu+0.03);
+  setTimeout(function(){
+    oscs.forEach(function(o){try{o.stop();o.disconnect();}catch(e){}});
+    gains.forEach(function(g){try{g.disconnect();}catch(e){}});
+    if(masterGain){try{masterGain.disconnect();}catch(e){}}
+    oscs=[];gains=[];masterGain=null;
+  },50);
+}
+
+ab.addEventListener('click',function(){
+  audioAan=!audioAan;
+  if(audioAan){
+    ab.textContent='🔊 Geluid aan';ab.classList.add('aan');
+    startAudio();
+  }else{
+    ab.textContent='🔇 Geluid uit';ab.classList.remove('aan');
+    stopAudio();
+  }
+});
+
+window.addEventListener('pagehide',function(){if(audioAan){audioAan=false;ab.textContent='🔇 Geluid uit';ab.classList.remove('aan');stopAudio();}});
+
+function fit(){
+  var dpr=window.devicePixelRatio||1,r=cv.getBoundingClientRect();if(r.width===0)return;
+  var tW=Math.round(r.width*dpr),tH=Math.round(r.width*0.4*dpr);
+  if(Math.abs(cv.width-tW)>2||Math.abs(cv.height-tH)>2){cv.width=tW;cv.height=tH;update();}
+}
+setTimeout(fit,50);update();
+window.addEventListener('resize',function(){clearTimeout(window._r);window._r=setTimeout(fit,100);});
+})();
+</script>
+</body>
+</html>
